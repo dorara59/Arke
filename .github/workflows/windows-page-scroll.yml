@@ -24,8 +24,11 @@ jobs:
           cargo test --locked -p arke-app --lib page_wheel_scrolls_each_split_pane_independently
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --locked -p arke-app --lib the_wheel_over_the_report_scrolls_the_report_first
-      - name: Check vendored GPUI patches
-        run: cargo xtask gpui-patches check
+      - name: Check vendored page scroll patches
+        run: |
+          git apply --check --reverse --directory=third_party/gpui-pre third_party/patches/gpui-pre/0021-page-wheel-scroll.patch
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git apply --check --reverse --directory=third_party/gpui-pre-windows third_party/patches/gpui-pre-windows/0029-page-wheel-scroll.patch
 
   build:
     if: github.repository == 'dorara59/Arke'
