@@ -10,8 +10,8 @@ use arke_core::format::{format_size, type_label};
 use arke_core::text::TextEncoding;
 use gpui::{
     AnyElement, Bounds, ClickEvent, Context, DispatchPhase, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent, SharedString, Window, anchored,
-    canvas, deferred, div, img, point, prelude::*, px,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, SharedString, Window,
+    anchored, canvas, deferred, div, img, point, prelude::*, px,
 };
 use rust_i18n::t;
 
@@ -842,17 +842,23 @@ impl PreviewPane {
                         return;
                     }
                     let line = crate::theme::scaled_px(20.);
-                    let delta = e.delta.pixel_delta(line);
                     let scale = window.scale_factor();
                     let used = this.update(cx, |this, cx| {
                         if !this.props.look_open {
                             return false;
                         }
                         if e.modifiers.control {
-                            this.look_zoom_wheel(e.position, delta.y / (line * 3.), scale, cx);
+                            let notches = match e.delta {
+                                ScrollDelta::Pages(pages) => pages.y,
+                                delta => delta.pixel_delta(line).y / (line * 3.),
+                            };
+                            this.look_zoom_wheel(e.position, notches, scale, cx);
                             return true;
                         }
-                        this.look_wheel_pages(delta, cx)
+                        this.look_wheel_pages(
+                            e.delta.pixel_delta_with_page_size(line, bounds.size),
+                            cx,
+                        )
                     });
                     if used {
                         cx.stop_propagation();
@@ -1158,7 +1164,10 @@ impl PreviewPane {
             // make one zoom step.
             .on_scroll(cx.listener(|this, e: &ScrollEvent, window, cx| {
                 let line = crate::theme::scaled_px(20.);
-                let notches = e.delta.pixel_delta(line).y / (line * 3.);
+                let notches = match e.delta {
+                    ScrollDelta::Pages(pages) => pages.y,
+                    delta => delta.pixel_delta(line).y / (line * 3.),
+                };
                 this.wheel_zoom(e.position, notches, window.scale_factor(), cx);
                 cx.stop_propagation();
             }));

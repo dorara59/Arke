@@ -1,6 +1,6 @@
 use crate::{
     BackGestureEvent, Bounds, Capslock, Context, Empty, IntoElement, Keystroke, LongPressEvent,
-    Modifiers, Pixels, Point, Render, TouchDragEvent, Window, point, seal::Sealed,
+    Modifiers, Pixels, Point, Render, Size, TouchDragEvent, Window, point, seal::Sealed, size,
 };
 use smallvec::SmallVec;
 use std::{any::Any, fmt::Debug, ops::Deref, path::PathBuf};
@@ -577,6 +577,8 @@ pub enum ScrollDelta {
     Pixels(Point<Pixels>),
     /// An inexact scroll delta in lines.
     Lines(Point<f32>),
+    /// An inexact scroll delta in pages, relative to the scrolled viewport.
+    Pages(Point<f32>),
 }
 
 impl Default for ScrollDelta {
@@ -627,15 +629,27 @@ impl ScrollDelta {
     pub fn precise(&self) -> bool {
         match self {
             ScrollDelta::Pixels(_) => true,
-            ScrollDelta::Lines(_) => false,
+            ScrollDelta::Lines(_) | ScrollDelta::Pages(_) => false,
         }
     }
 
-    /// Converts this scroll event into exact pixels.
+    /// Converts to pixels for consumers without a viewport. One page counts as one step.
     pub fn pixel_delta(&self, line_height: Pixels) -> Point<Pixels> {
+        self.pixel_delta_with_page_size(line_height, size(line_height, line_height))
+    }
+
+    /// Converts to pixels using the size of the scrolled viewport for page deltas.
+    pub fn pixel_delta_with_page_size(
+        &self,
+        line_height: Pixels,
+        page_size: Size<Pixels>,
+    ) -> Point<Pixels> {
         match self {
             ScrollDelta::Pixels(delta) => *delta,
             ScrollDelta::Lines(delta) => point(line_height * delta.x, line_height * delta.y),
+            ScrollDelta::Pages(delta) => {
+                point(page_size.width * delta.x, page_size.height * delta.y)
+            }
         }
     }
 
@@ -675,6 +689,13 @@ impl ScrollDelta {
                 };
 
                 ScrollDelta::Lines(point(x, y))
+            }
+
+            (ScrollDelta::Pages(a), ScrollDelta::Pages(b)) => {
+                let coalesce_axis = |a: f32, b: f32| {
+                    if a.signum() == b.signum() { a + b } else { b }
+                };
+                ScrollDelta::Pages(point(coalesce_axis(a.x, b.x), coalesce_axis(a.y, b.y)))
             }
 
             _ => other,

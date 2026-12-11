@@ -1,0 +1,44 @@
+name: Windows page scroll
+
+on:
+  push:
+    branches: [fix/windows-page-scroll]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.repository == 'dorara59/Arke'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test page and line wheel scrolling
+        run: |
+          cargo test --locked -p arke-app --lib page_wheel_scrolls_each_split_pane_independently
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p arke-app --lib the_wheel_over_the_report_scrolls_the_report_first
+      - name: Check vendored GPUI patches
+        run: cargo xtask gpui-patches check
+
+  build:
+    if: github.repository == 'dorara59/Arke'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the x64 portable executable
+        run: cargo build --locked --release -p arke-app --bin arke --target x86_64-pc-windows-msvc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Arke-Windows-x64-portable
+          path: target/x86_64-pc-windows-msvc/release/arke.exe
+          if-no-files-found: error

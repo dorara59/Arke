@@ -23,7 +23,7 @@ use crate::{
     KeyboardButton, KeyboardClickEvent, LayoutId, LongPressEvent, ModifiersChangedEvent,
     MouseButton, MouseClickEvent, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
     MousePressureEvent, MouseUpEvent, OngoingScroll, Overflow, ParentElement, PinchEvent, Pixels,
-    Point, Render, ScrollEvent, SharedString, Size, Style, StyleRefinement, Styled, Task,
+    Point, Render, ScrollDelta, ScrollEvent, SharedString, Size, Style, StyleRefinement, Styled, Task,
     TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
 };
 use collections::HashMap;
@@ -3582,7 +3582,8 @@ impl Interactivity {
                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
                     let mut scroll_offset = scroll_offset.borrow_mut();
                     let old_scroll_offset = *scroll_offset;
-                    let mut delta = event.delta.pixel_delta(line_height);
+                    let page_size = hitbox.bounds.size;
+                    let mut delta = event.delta.pixel_delta_with_page_size(line_height, page_size);
 
                     if restrict_scroll_to_axis
                         && event.delta.precise()
@@ -3593,12 +3594,18 @@ impl Interactivity {
                             .filter(&mut delta, event.touch_phase);
                     }
 
+                    let cross_axis_delta = match event.delta {
+                        ScrollDelta::Pages(pages) => {
+                            point(page_size.height * pages.x, page_size.width * pages.y)
+                        }
+                        _ => delta,
+                    };
                     let mut delta_x = match overflow.x {
                         Overflow::Scroll if !delta.x.is_zero() => delta.x,
                         Overflow::Scroll
                             if !restrict_scroll_to_axis && overflow.y != Overflow::Scroll =>
                         {
-                            delta.y
+                            cross_axis_delta.y
                         }
                         _ => Pixels::ZERO,
                     };
@@ -3607,7 +3614,7 @@ impl Interactivity {
                         Overflow::Scroll
                             if !restrict_scroll_to_axis && overflow.x != Overflow::Scroll =>
                         {
-                            delta.x
+                            cross_axis_delta.x
                         }
                         _ => Pixels::ZERO,
                     };
