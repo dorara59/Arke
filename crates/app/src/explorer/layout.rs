@@ -722,14 +722,17 @@ mod tests {
     #[test]
     fn details_overflow_ignores_fractional_padding() {
         let columns = Columns {
-            row: px(500.0),
             name: px(220.0),
+            row: px(500.0),
         };
         assert!(!columns.overflows(px(500.0)));
         assert!(!columns.overflows(px(499.75)));
         assert!(columns.overflows(px(499.0)));
     }
-\n    #[test]
+
+    /// Columns are laid out left to right: the row is its padding, Name and each other column
+    /// with the gap before it, so it ends where the last column does, whatever the pane's width.
+    #[test]
     fn the_row_spans_exactly_the_columns() {
         let rest = others().iter().fold(px(0.), |s, w| s + col_gap() + *w);
         for room in [
@@ -762,8 +765,6 @@ mod tests {
         assert_eq!(wide.row - narrow.row, crate::theme::scaled_px(60.));
     }
 
-    /// Columns are laid out left to right: the row is its padding, Name and each other column
-    /// with the gap before it, so it ends where the last column does, whatever the pane's width.
     /// Until the user sizes it, Name takes what the other columns leave, between its bounds: a
     /// wide window gets a roomy name and blank space after the columns, a narrow one the minimum
     /// (and scrolls sideways). A wider or an extra column takes its room from Name.
