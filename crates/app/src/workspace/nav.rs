@@ -181,6 +181,7 @@ impl Workspace {
         // Sideways and down, in lines; `pixels`: a precision touchpad's, which says where its
         // gesture starts.
         let (x, y, pixels) = match event.delta {
+            ScrollDelta::Pages(_) => return,
             ScrollDelta::Lines(d) => (d.x, d.y, false),
             ScrollDelta::Pixels(d) => (
                 f32::from(d.x) / SWIPE_LINE_PX,

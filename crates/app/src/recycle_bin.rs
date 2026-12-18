@@ -1959,7 +1959,7 @@ impl RecycleBin {
                         return;
                     }
                     let notches = match e.delta {
-                        ScrollDelta::Lines(p) => p.y,
+                        ScrollDelta::Lines(p) | ScrollDelta::Pages(p) => p.y,
                         ScrollDelta::Pixels(p) => f32::from(p.y) / PIXELS_PER_STEP,
                     };
                     if this.update(cx, |this, cx| this.zoom_by(notches, cx)) {
