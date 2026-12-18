@@ -1169,7 +1169,11 @@ impl Explorer {
         list: gpui::UniformList,
         handle: &gpui::UniformListScrollHandle,
     ) -> AnyElement {
-        if self.measured.cols.is_none() {
+        let room = self.measured.pane_width - layout::list_chrome();
+        // GPUI's measured range can be marginally positive from snapped
+        // padding even when the Details row itself fits. Only give a list
+        // horizontal scrolling (and a bar) when its columns need the room.
+        if !self.measured.cols.is_some_and(|cols| cols.overflows(room)) {
             return self.with_scrollbar(list, handle);
         }
         let list =

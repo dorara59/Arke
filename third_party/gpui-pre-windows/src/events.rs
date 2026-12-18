@@ -36,6 +36,7 @@ pub(crate) const WM_GPUI_GPU_DEVICE_LOST: u32 = WM_USER + 7;
 pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_USER + 10;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
+const WHEEL_PAGESCROLL: u32 = u32::MAX;
 
 /// Arke: `WM_APPCOMMAND` and the parts of its `lparam` (`GET_DEVICE_LPARAM`, `GET_APPCOMMAND_LPARAM`).
 const WM_APPCOMMAND_MSG: u32 = 0x0319;
@@ -870,21 +871,20 @@ impl WindowsWindowInner {
             return Some(1);
         };
         let scale_factor = self.state.scale_factor.get();
-        let wheel_scroll_amount = match modifiers.shift {
-            true => self
-                .system_settings()
-                .mouse_wheel_settings
-                .wheel_scroll_chars
-                .get(),
-            false => self
-                .system_settings()
-                .mouse_wheel_settings
-                .wheel_scroll_lines
-                .get(),
+        let wheel_settings = &self.system_settings().mouse_wheel_settings;
+        let notches = wparam.signed_hiword() as f32 / WHEEL_DELTA as f32;
+        let delta = if modifiers.shift {
+            ScrollDelta::Lines(point(
+                notches * wheel_settings.wheel_scroll_chars.get() as f32,
+                0.0,
+            ))
+        } else {
+            match wheel_settings.wheel_scroll_lines.get() {
+                WHEEL_PAGESCROLL => ScrollDelta::Pages(point(0.0, notches)),
+                lines => ScrollDelta::Lines(point(0.0, notches * lines as f32)),
+            }
         };
 
-        let wheel_distance =
-            (wparam.signed_hiword() as f32 / WHEEL_DELTA as f32) * wheel_scroll_amount as f32;
         let mut cursor_point = POINT {
             x: lparam.signed_loword().into(),
             y: lparam.signed_hiword().into(),
@@ -892,16 +892,7 @@ impl WindowsWindowInner {
         unsafe { ScreenToClient(handle, &mut cursor_point).ok().log_err() };
         let input = PlatformInput::Scroll(ScrollEvent {
             position: logical_point(cursor_point.x as f32, cursor_point.y as f32, scale_factor),
-            delta: ScrollDelta::Lines(match modifiers.shift {
-                true => Point {
-                    x: wheel_distance,
-                    y: 0.0,
-                },
-                false => Point {
-                    y: wheel_distance,
-                    x: 0.0,
-                },
-            }),
+            delta,
             modifiers,
             touch_phase: TouchPhase::Moved,
             source: ScrollSource::Pointer,

@@ -223,11 +223,11 @@ impl Sidebar {
     }
 
     /// Which way and by how many cards the wheel event `e` turns the stack (down: `later`): a
-    /// line a card, and with smooth scrolling a card a row's height, the rest kept for the next
-    /// event.
+    /// line or page-wheel notch a card, and with smooth scrolling a card a row's height, the rest kept
+    /// for the next event.
     fn wheel_steps(&self, e: &gpui::ScrollEvent) -> (bool, usize) {
         match e.delta {
-            gpui::ScrollDelta::Lines(lines) => {
+            gpui::ScrollDelta::Lines(lines) | gpui::ScrollDelta::Pages(lines) => {
                 self.tab_wheel.set(px(0.));
                 (lines.y < 0., usize::from(lines.y != 0.))
             }

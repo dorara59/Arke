@@ -56,6 +56,42 @@ pub(super) fn split_to(
 }
 
 #[gpui::test]
+fn page_wheel_scrolls_each_split_pane_independently(cx: &mut TestAppContext) {
+    use gpui::{ScrollDelta, ScrollEvent, point, px, size};
+
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\a", 200);
+    fs.insert_many(r"C:\b", 200);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    cx.simulate_resize(size(px(1500.), px(600.)));
+    let (left, right) = split_to(&ws, cx, r"C:\b");
+    wait_until(cx, &left, "left pane", loaded(r"C:\a"));
+    cx.run_until_parked();
+
+    for (pane, other) in [(&left, &right), (&right, &left)] {
+        let bounds = pane.update(cx, |v, _| v.list_bounds_for_test());
+        let other_before = other.update(cx, |v, _| v.list_scroll_for_test().y);
+        let wheel = |cx: &mut VisualTestContext, delta| {
+            cx.simulate_event(ScrollEvent {
+                position: bounds.center(),
+                delta,
+                ..ScrollEvent::default()
+            });
+            cx.run_until_parked();
+        };
+        wheel(cx, ScrollDelta::Lines(point(0., -3.)));
+        let after_lines = pane.update(cx, |v, _| v.list_scroll_for_test().y);
+        assert!(after_lines < px(0.) && after_lines > -bounds.size.height);
+
+        wheel(cx, ScrollDelta::Pages(point(0., -1.)));
+        let after_page = pane.update(cx, |v, _| v.list_scroll_for_test().y);
+        let distance = after_lines - after_page;
+        assert!(distance > bounds.size.height / 2. && distance <= bounds.size.height);
+        assert_eq!(other.update(cx, |v, _| v.list_scroll_for_test().y), other_before);
+    }
+}
+
+#[gpui::test]
 fn ctrl_tab_and_ctrl_shift_tab_cycle_in_tab_order_and_wrap(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     for dir in [r"C:\a", r"C:\b", r"C:\c"] {

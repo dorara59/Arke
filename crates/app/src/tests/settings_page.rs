@@ -853,10 +853,10 @@ fn the_wheel_over_the_report_scrolls_the_report_first(cx: &mut TestAppContext) {
         cx.debug_bounds("report-preview")
             .expect("the report text should be drawn")
     };
-    let wheel = |cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>, dy: f32| {
+    let wheel = |cx: &mut VisualTestContext, at, delta| {
         cx.simulate_event(ScrollEvent {
             position: at,
-            delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
+            delta,
             ..ScrollEvent::default()
         });
         cx.run_until_parked();
@@ -866,26 +866,25 @@ fn the_wheel_over_the_report_scrolls_the_report_first(cx: &mut TestAppContext) {
     // Above the report (still below the window's edge), the wheel scrolls the page, which brings
     // the report into view.
     let above = point(preview(cx).origin.x, px(300.));
-    wheel(cx, above, -400.);
+    wheel(cx, above, ScrollDelta::Pixels(point(px(0.), px(-400.))));
     let (page, text) = offsets(cx);
     assert!(page < px(0.), "the page scrolls: {page:?}");
     assert_eq!(text, px(0.));
 
     // Over the report, the report scrolls and the page stays.
-    let over = preview(cx).center();
-    wheel(cx, over, -60.);
+    let report_bounds = preview(cx);
+    let over = report_bounds.center();
+    wheel(cx, over, ScrollDelta::Pages(point(0., -1.)));
     let (still, text) = offsets(cx);
-    assert!(text < px(0.), "the report text scrolls: {text:?}");
+    assert_eq!(text, -report_bounds.size.height);
     assert_eq!(still, page, "the page stays put");
-    // Back up too.
-    wheel(cx, over, 30.);
-    assert_eq!(offsets(cx), (page, text + px(30.)));
-    let text = text + px(30.);
+    wheel(cx, over, ScrollDelta::Pages(point(0., 0.5)));
+    assert_eq!(offsets(cx), (page, text / 2.));
 
     // At the end of the text, the page scrolls instead.
     for _ in 0..100 {
         let over = preview(cx).center();
-        wheel(cx, over, -60.);
+        wheel(cx, over, ScrollDelta::Pixels(point(px(0.), px(-60.))));
     }
     let (after, end) = offsets(cx);
     assert!(end < text, "{end:?}");

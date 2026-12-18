@@ -1,0 +1,61 @@
+name: Arke 0.14.0 custom Windows build
+
+on:
+  push:
+    branches: [custom/arke-0.14.0]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custom-arke-0.14.0-Windows
+  cancel-in-progress: true
+
+jobs:
+  windows-x64:
+    name: Windows x64 release executable
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      ARKE_CHANNEL: stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build portable Arke
+        run: cargo build --locked --release -p arke-app --bin arke --target x86_64-pc-windows-msvc
+      - name: Collect executable and SHA-256
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path artifact | Out-Null
+          Copy-Item -LiteralPath target/x86_64-pc-windows-msvc/release/arke.exe,LICENSE,THIRD_PARTY_LICENSES.md -Destination artifact
+          $h = Get-FileHash -Algorithm SHA256 -LiteralPath artifact/arke.exe
+          "$($h.Hash.ToLowerInvariant()) *arke.exe" | Set-Content -Encoding ascii artifact/arke.exe.sha256
+          ("Arke 0.14.0 + Windows page wheel and Details overflow fixes" + [Environment]::NewLine +
+          "Commit: " + (git rev-parse HEAD) + [Environment]::NewLine +
+          "Unsigned custom portable build. Upstream auto-updates are disabled for this executable.") |
+            Set-Content -Encoding utf8 artifact/BUILD.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arke-0.14.0-custom-windows-x64
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 14
+
+  regression-tests:
+    name: Scroll and Details regression tests
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Windows page-wheel regression
+        run: cargo test --locked -p arke-app --lib page_wheel_scrolls_each_split_pane_independently
+      - name: Details scrollbar width regression
+        run: cargo test --locked -p arke-app --lib details_overflow_ignores_fractional_padding

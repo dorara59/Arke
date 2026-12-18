@@ -1,0 +1,133 @@
+Resolve page-based wheel input against the scroll container viewport (zed-industries/zed#67976).
+
+diff --git a/src/elements/div.rs b/src/elements/div.rs
+index f6a517d7f96b77d5fd48fc546f2800e49f1a38f7..a52767b4a0cbd7ebd29c888624899ce74d9310fe 100644
+--- a/src/elements/div.rs
++++ b/src/elements/div.rs
+@@ -23,7 +23,7 @@ use crate::{
+     KeyboardButton, KeyboardClickEvent, LayoutId, LongPressEvent, ModifiersChangedEvent,
+     MouseButton, MouseClickEvent, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
+     MousePressureEvent, MouseUpEvent, OngoingScroll, Overflow, ParentElement, PinchEvent, Pixels,
+-    Point, Render, ScrollEvent, SharedString, Size, Style, StyleRefinement, Styled, Task,
++    Point, Render, ScrollDelta, ScrollEvent, SharedString, Size, Style, StyleRefinement, Styled, Task,
+     TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
+ };
+ use collections::HashMap;
+@@ -3582,7 +3582,8 @@ impl Interactivity {
+                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+                     let mut scroll_offset = scroll_offset.borrow_mut();
+                     let old_scroll_offset = *scroll_offset;
+-                    let mut delta = event.delta.pixel_delta(line_height);
++                    let page_size = hitbox.bounds.size;
++                    let mut delta = event.delta.pixel_delta_with_page_size(line_height, page_size);
+ 
+                     if restrict_scroll_to_axis
+                         && event.delta.precise()
+@@ -3593,12 +3594,18 @@ impl Interactivity {
+                             .filter(&mut delta, event.touch_phase);
+                     }
+ 
++                    let cross_axis_delta = match event.delta {
++                        ScrollDelta::Pages(pages) => {
++                            point(page_size.height * pages.x, page_size.width * pages.y)
++                        }
++                        _ => delta,
++                    };
+                     let mut delta_x = match overflow.x {
+                         Overflow::Scroll if !delta.x.is_zero() => delta.x,
+                         Overflow::Scroll
+                             if !restrict_scroll_to_axis && overflow.y != Overflow::Scroll =>
+                         {
+-                            delta.y
++                            cross_axis_delta.y
+                         }
+                         _ => Pixels::ZERO,
+                     };
+@@ -3607,7 +3614,7 @@ impl Interactivity {
+                         Overflow::Scroll
+                             if !restrict_scroll_to_axis && overflow.x != Overflow::Scroll =>
+                         {
+-                            delta.x
++                            cross_axis_delta.x
+                         }
+                         _ => Pixels::ZERO,
+                     };
+diff --git a/src/elements/list.rs b/src/elements/list.rs
+index eaa7236168780493b339b0155c391b4a33ed40d0..c91629ca3c59894c4817c3d5b6a5f5a865ee1341 100644
+--- a/src/elements/list.rs
++++ b/src/elements/list.rs
+@@ -1630,7 +1630,8 @@ impl Element for List {
+         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+             if phase == DispatchPhase::Bubble && hitbox_id.should_handle_scroll(window) {
+                 accumulated_scroll_delta = accumulated_scroll_delta.coalesce(event.delta);
+-                let pixel_delta = accumulated_scroll_delta.pixel_delta(px(20.));
++                let pixel_delta =
++                    accumulated_scroll_delta.pixel_delta_with_page_size(px(20.), bounds.size);
+                 list_state.0.borrow_mut().scroll(
+                     &scroll_top,
+                     height,
+diff --git a/src/interactive.rs b/src/interactive.rs
+index cfb1410c78830fde3f501c303c72d3251a2ec0e9..c9fbf31b170740858844cbf09982645d89e6c72c 100644
+--- a/src/interactive.rs
++++ b/src/interactive.rs
+@@ -1,6 +1,6 @@
+ use crate::{
+     BackGestureEvent, Bounds, Capslock, Context, Empty, IntoElement, Keystroke, LongPressEvent,
+-    Modifiers, Pixels, Point, Render, TouchDragEvent, Window, point, seal::Sealed,
++    Modifiers, Pixels, Point, Render, Size, TouchDragEvent, Window, point, seal::Sealed, size,
+ };
+ use smallvec::SmallVec;
+ use std::{any::Any, fmt::Debug, ops::Deref, path::PathBuf};
+@@ -577,6 +577,8 @@ pub enum ScrollDelta {
+     Pixels(Point<Pixels>),
+     /// An inexact scroll delta in lines.
+     Lines(Point<f32>),
++    /// An inexact scroll delta in pages, relative to the scrolled viewport.
++    Pages(Point<f32>),
+ }
+ 
+ impl Default for ScrollDelta {
+@@ -627,15 +629,27 @@ impl ScrollDelta {
+     pub fn precise(&self) -> bool {
+         match self {
+             ScrollDelta::Pixels(_) => true,
+-            ScrollDelta::Lines(_) => false,
++            ScrollDelta::Lines(_) | ScrollDelta::Pages(_) => false,
+         }
+     }
+ 
+-    /// Converts this scroll event into exact pixels.
++    /// Converts to pixels for consumers without a viewport. One page counts as one step.
+     pub fn pixel_delta(&self, line_height: Pixels) -> Point<Pixels> {
++        self.pixel_delta_with_page_size(line_height, size(line_height, line_height))
++    }
++
++    /// Converts to pixels using the size of the scrolled viewport for page deltas.
++    pub fn pixel_delta_with_page_size(
++        &self,
++        line_height: Pixels,
++        page_size: Size<Pixels>,
++    ) -> Point<Pixels> {
+         match self {
+             ScrollDelta::Pixels(delta) => *delta,
+             ScrollDelta::Lines(delta) => point(line_height * delta.x, line_height * delta.y),
++            ScrollDelta::Pages(delta) => {
++                point(page_size.width * delta.x, page_size.height * delta.y)
++            }
+         }
+     }
+ 
+@@ -677,6 +691,13 @@ impl ScrollDelta {
+                 ScrollDelta::Lines(point(x, y))
+             }
+ 
++            (ScrollDelta::Pages(a), ScrollDelta::Pages(b)) => {
++                let coalesce_axis = |a: f32, b: f32| {
++                    if a.signum() == b.signum() { a + b } else { b }
++                };
++                ScrollDelta::Pages(point(coalesce_axis(a.x, b.x), coalesce_axis(a.y, b.y)))
++            }
++
+             _ => other,
+         }
+     }

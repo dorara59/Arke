@@ -94,6 +94,14 @@ pub(super) struct Columns {
     pub(super) row: Pixels,
 }
 
+impl Columns {
+    /// Whether this row needs horizontal scrolling in the pane. Ignore subpixel
+    /// rounding at the edge, where there is already blank padding after the columns.
+    pub(super) fn overflows(self, room: Pixels) -> bool {
+        self.row > room + px(0.5)
+    }
+}
+
 /// The Details columns in a list with `room` for rows (the pane less [`list_chrome()`]). `name` is
 /// the width the user gave the Name column; until then it takes what the other columns
 /// (`others`, left to right, as shown and sized) leave, kept between [`theme::col_name()`] and
@@ -711,9 +719,17 @@ mod tests {
         assert_eq!(dragged.width, dragged.room);
     }
 
-    /// Columns are laid out left to right: the row is its padding, Name and each other column
-    /// with the gap before it, so it ends where the last column does, whatever the pane's width.
     #[test]
+    fn details_overflow_ignores_fractional_padding() {
+        let columns = Columns {
+            row: px(500.0),
+            name: px(220.0),
+        };
+        assert!(!columns.overflows(px(500.0)));
+        assert!(!columns.overflows(px(499.75)));
+        assert!(columns.overflows(px(499.0)));
+    }
+\n    #[test]
     fn the_row_spans_exactly_the_columns() {
         let rest = others().iter().fold(px(0.), |s, w| s + col_gap() + *w);
         for room in [
@@ -746,6 +762,8 @@ mod tests {
         assert_eq!(wide.row - narrow.row, crate::theme::scaled_px(60.));
     }
 
+    /// Columns are laid out left to right: the row is its padding, Name and each other column
+    /// with the gap before it, so it ends where the last column does, whatever the pane's width.
     /// Until the user sizes it, Name takes what the other columns leave, between its bounds: a
     /// wide window gets a roomy name and blank space after the columns, a narrow one the minimum
     /// (and scrolls sideways). A wider or an extra column takes its room from Name.

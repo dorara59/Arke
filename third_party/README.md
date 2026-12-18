@@ -183,6 +183,8 @@ for:
 
 Zed's Windows platform crate (Apache-2.0), unchanged except for:
 
+- `src/events.rs`: Windows' one-screen mouse wheel setting emits viewport-relative page deltas
+  (`WHEEL_PAGESCROLL`, zed-industries/zed#67976).
 - `Cargo.toml` `image` features: only `bmp`, `gif`, `jpeg`, `png`, `rayon`, `tiff` and `webp`,
   as in gpui-pre below.
 - Right-to-left text (`src/direct_write.rs` `DrawGlyphRun`, `StringIndexConverter`,
@@ -710,6 +712,8 @@ package by hand.
 
 Zed's GPUI (Apache-2.0), unchanged except for:
 
+- `ScrollDelta::Pages` and the scroll handlers in `div` and `list`: resolve wheel page deltas
+  against the scroll container's viewport (zed-industries/zed#67976).
 - `src/platform.rs` `WindowParams::maximized`, set in `src/window.rs` `Window::new` when the options say
   `WindowBounds::Maximized`: tells the platform to show the window maximized from the start (see
   `WindowsWindow::new` under gpui-pre-windows). Other platforms ignore it. (#244)

@@ -464,9 +464,16 @@ fn the_tabs_stack_when_the_sidebar_is_short(cx: &mut TestAppContext) {
     assert!(drawn(cx, "tab-6"), "the card is the active tab");
     assert!(!drawn(cx, "tab-5"), "and the only one drawn");
 
-    // The wheel up two notches: two tabs back, without switching.
+    // One line-wheel and one page-wheel notch each turn a single card.
     wheel_on_stack(cx, 1.);
-    wheel_on_stack(cx, 1.);
+    let at = bounds(cx, "tab-stack").center();
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pages(point(0., 1.)),
+        ..gpui::ScrollEvent::default()
+    });
+    cx.run_until_parked();
+    refresh(cx);
     assert!(drawn(cx, "tab-4"));
     assert_eq!(active(cx), 6, "only turned, not switched");
     // Down past the last: it stops there.
